@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Micélio S.A. – Domine o subsolo</title>
+  <meta name="description" content="Jogo idle de fungos: cresça no subsolo, entregue Contratos e ouça a gerência.">
+  <meta name="robots" content="index, follow">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#05040B">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Micélio S.A.">
+  <meta property="og:locale" content="pt_BR">
+  <meta property="og:locale:alternate" content="en_US">
+  <meta property="og:locale:alternate" content="es_LA">
+  <meta property="og:title" content="Micélio S.A. – Domine o subsolo">
+  <meta property="og:description" content="Jogo idle de fungos: cresça no subsolo, entregue Contratos e ouça a gerência.">
+  <meta property="og:image" content="https://monayzera.github.io/assets/img/og.png">
+  <meta property="og:image:width" content="1024">
+  <meta property="og:image:height" content="500">
+  <meta property="og:image:alt" content="Micélio S.A.: hifas verdes brilhando no subsolo sob um céu noturno.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Micélio S.A. – Domine o subsolo">
+  <meta name="twitter:description" content="Jogo idle de fungos: cresça no subsolo, entregue Contratos e ouça a gerência.">
+  <meta name="twitter:image" content="https://monayzera.github.io/assets/img/og.png">
+  <link rel="icon" href="favicon.ico" sizes="48x48">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="preload" href="assets/fonts/fraunces.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/ibm-plex-mono-600.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="assets/css/site.css">
+  <script>try{document.documentElement.classList.add('js');if(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.classList.add('still')}catch(e){}</script>
+  <script src="assets/js/subsolo.js" defer></script>
+</head>
+<body>
+  <header class="sky" id="sky">
+    <canvas class="sky__cv" id="sky-cv" aria-hidden="true"></canvas>
+    <svg class="moon" viewBox="0 0 240 240" aria-hidden="true" focusable="false">
+      <defs>
+        <radialGradient id="moon-halo">
+          <stop offset="0" stop-color="#CFD8FF" stop-opacity="0.26"/>
+          <stop offset="0.35" stop-color="#CFD8FF" stop-opacity="0.08"/>
+          <stop offset="1" stop-color="#CFD8FF" stop-opacity="0"/>
+        </radialGradient>
+        <mask id="moon-cut">
+          <rect width="240" height="240" fill="#fff"/>
+          <circle cx="130" cy="114" r="19.2" fill="#000"/>
+        </mask>
+      </defs>
+      <circle cx="120" cy="120" r="120" fill="url(#moon-halo)"/>
+      <circle cx="120" cy="120" r="22" fill="#ECE6D6" mask="url(#moon-cut)"/>
+    </svg>
+    <ul class="langs" id="langs" aria-label="Idioma" data-i18n-attr="aria-label:lang">
+      <li><button type="button" data-lang="pt-BR" lang="pt-BR" aria-pressed="true" aria-label="PT – Português"><span>PT</span></button></li>
+      <li><button type="button" data-lang="en" lang="en" aria-pressed="false" aria-label="EN – English"><span>EN</span></button></li>
+      <li><button type="button" data-lang="es" lang="es" aria-pressed="false" aria-label="ES – Español"><span>ES</span></button></li>
+    </ul>
+    <div class="brand">
+      <h1 class="wm">
+        <span class="sr-only">Micélio S.A.</span>
+        <span class="wm__word" aria-hidden="true">MIC<span class="wm__e">E<svg viewBox="0 0 26 22" focusable="false"><path d="M2 12C2 6 7 2 13 2s11 4 11 10c-3 1.2-7 1.8-11 1.8S5 13.2 2 12z" fill="#5CFFC8"/><circle cx="9" cy="8" r="1.6" fill="#0E0B14"/><circle cx="15.5" cy="6" r="1.3" fill="#0E0B14"/><circle cx="19" cy="10" r="1.1" fill="#0E0B14"/><path d="M11 13.6c0 3-0.4 5-1 7h6c-0.6-2-1-4-1-7" fill="#5CFFC8"/></svg></span>LIO</span><span class="wm__sa" aria-hidden="true">S.A.</span>
+      </h1>
+      <p class="tagline" data-i18n="tagline">Domine o subsolo</p>
+    </div>
+    <svg class="mark" id="mark" viewBox="27 30 54 48" role="img" aria-label="Logotipo do Micélio S.A." data-i18n-attr="aria-label:logo">
+      <defs>
+        <linearGradient id="mark-cap" gradientUnits="userSpaceOnUse" x1="54" y1="31.27" x2="54" y2="60.04"><stop offset="0" stop-color="#A6FFE3"/><stop offset="0.55" stop-color="#5CFFC8"/><stop offset="1" stop-color="#3EE0AE"/></linearGradient>
+        <linearGradient id="mark-stem" gradientUnits="userSpaceOnUse" x1="54" y1="56.9" x2="54" y2="76.73"><stop offset="0" stop-color="#2FB88E"/><stop offset="0.35" stop-color="#5CFFC8"/><stop offset="1" stop-color="#7DFFD4"/></linearGradient>
+      </defs>
+      <path d="M48.44,58.6C49.42,65.62 49.41,70.63 48.6,75.03C48.4,76.13 49.1,76.87 50.26,76.71L63.82,74.8C64.99,74.64 65.46,73.73 64.96,72.73C62.97,68.72 61.58,63.91 60.59,56.9Z" fill="url(#mark-stem)"/>
+      <path d="M28.4,58.56C26.43,44.53 36.81,33.54 50.83,31.57C64.86,29.59 77.87,37.3 79.84,51.33C73.22,55.12 64.06,57.84 54.71,59.15C45.36,60.47 35.81,60.38 28.4,58.56ZM37.7,46.34A4.72,4.72 0 1,0 47.14,46.34A4.72,4.72 0 1,0 37.7,46.34ZM53.79,38.73A3.78,3.78 0 1,0 61.34,38.73A3.78,3.78 0 1,0 53.79,38.73ZM65.04,46.76A3.19,3.19 0 1,0 71.42,46.76A3.19,3.19 0 1,0 65.04,46.76Z" fill="url(#mark-cap)" fill-rule="evenodd"/>
+    </svg>
+  </header>
+
+  <div class="soil" id="soil">
+    <div class="mycel" id="mycel" aria-hidden="true"></div>
+    <main class="cta">
+      <a class="play" id="play" href="https://play.google.com/store/apps/details?id=com.puhlmann.miceliosa" rel="noopener">
+        <img id="play-badge" src="assets/img/google-play-pt-BR.png" data-pad="flush" width="646" height="250" alt="Disponível no Google Play" decoding="async">
+      </a>
+    </main>
+    <footer class="foot">
+      <p class="foot__row">
+        <a id="privacy-link" href="privacy.html#pt-BR" hreflang="pt-BR" data-i18n="privacy">Política de privacidade</a>
+        <span class="foot__mail"><span data-i18n="contact">Contato</span>: [E-MAIL]</span>
+        <span>© 2026 Puhlmann</span>
+      </p>
+      <p class="foot__tm" data-i18n="tm">Google Play é uma marca registrada da Google LLC.</p>
+    </footer>
+  </div>
+
+  <canvas class="fx" id="fx" aria-hidden="true"></canvas>
+
+  <script>
+(function () {
+  var T = {
+    'pt-BR': {
+      title: 'Micélio S.A. – Domine o subsolo',
+      desc: 'Jogo idle de fungos: cresça no subsolo, entregue Contratos e ouça a gerência.',
+      tagline: 'Domine o subsolo',
+      badge: 'Disponível no Google Play',
+      privacy: 'Política de privacidade',
+      contact: 'Contato',
+      tm: 'Google Play é uma marca registrada da Google LLC.',
+      lang: 'Idioma',
+      logo: 'Logotipo do Micélio S.A.'
+    },
+    en: {
+      title: 'Micélio S.A. – Rule the depths',
+      desc: 'Idle fungus game: grow underground, deliver Contracts, answer to management.',
+      tagline: 'Rule the depths',
+      badge: 'Get it on Google Play',
+      privacy: 'Privacy policy',
+      contact: 'Contact',
+      tm: 'Google Play is a trademark of Google LLC.',
+      lang: 'Language',
+      logo: 'Micélio S.A. logo'
+    },
+    es: {
+      title: 'Micélio S.A. – Domina el subsuelo',
+      desc: 'Juego idle de hongos: crece bajo tierra, entrega Contratos y lee memorandos.',
+      tagline: 'Domina el subsuelo',
+      badge: 'Descargar en Google Play',
+      privacy: 'Política de privacidad',
+      contact: 'Contacto',
+      tm: 'Google Play es una marca de Google LLC.',
+      lang: 'Idioma',
+      logo: 'Logotipo de Micélio S.A.'
+    }
+  };
+  var BADGE = { 'pt-BR': 'flush', en: 'in', es: 'flush' };
+  var KEY = 'micelio-lang';
+  var doc = document;
+
+  function pick(list) {
+    for (var i = 0; i < list.length; i++) {
+      var l = String(list[i] || '').toLowerCase();
+      if (l.indexOf('pt') === 0) return 'pt-BR';
+      if (l.indexOf('es') === 0) return 'es';
+      if (l.indexOf('en') === 0) return 'en';
+    }
+    return 'en';
+  }
+
+  function stored() {
+    try {
+      var v = window.localStorage.getItem(KEY);
+      return T.hasOwnProperty(v) ? v : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function remember(lang) {
+    try { window.localStorage.setItem(KEY, lang); } catch (e) {}
+  }
+
+  function apply(lang) {
+    var t = T[lang] || T.en;
+    doc.documentElement.lang = lang;
+    doc.title = t.title;
+    var meta = doc.querySelector('meta[name="description"]');
+    if (meta) meta.setAttribute('content', t.desc);
+    var nodes = doc.querySelectorAll('[data-i18n]');
+    for (var i = 0; i < nodes.length; i++) {
+      var k = nodes[i].getAttribute('data-i18n');
+      if (t[k] != null && nodes[i].textContent !== t[k]) nodes[i].textContent = t[k];
+    }
+    var attrs = doc.querySelectorAll('[data-i18n-attr]');
+    for (var j = 0; j < attrs.length; j++) {
+      var spec = attrs[j].getAttribute('data-i18n-attr').split(':');
+      if (spec.length === 2 && t[spec[1]] != null) attrs[j].setAttribute(spec[0], t[spec[1]]);
+    }
+    var badge = doc.getElementById('play-badge');
+    if (badge) {
+      var src = 'assets/img/google-play-' + lang + '.png';
+      if (badge.getAttribute('src') !== src) badge.setAttribute('src', src);
+      badge.setAttribute('alt', t.badge);
+      badge.setAttribute('data-pad', BADGE[lang] || 'flush');
+    }
+    var privacy = doc.getElementById('privacy-link');
+    if (privacy) {
+      privacy.setAttribute('href', 'privacy.html#' + lang);
+      privacy.setAttribute('hreflang', lang);
+    }
+    var buttons = doc.querySelectorAll('#langs button');
+    for (var b = 0; b < buttons.length; b++) {
+      buttons[b].setAttribute('aria-pressed', buttons[b].getAttribute('data-lang') === lang ? 'true' : 'false');
+    }
+  }
+
+  var langs = [];
+  try {
+    if (navigator.languages && navigator.languages.length) langs = navigator.languages;
+    else if (navigator.language) langs = [navigator.language];
+  } catch (e) {}
+
+  var current = stored() || pick(langs);
+  try { apply(current); } catch (e) {}
+
+  var nav = doc.getElementById('langs');
+  if (nav) {
+    nav.addEventListener('click', function (ev) {
+      var btn = ev.target && ev.target.closest ? ev.target.closest('button[data-lang]') : null;
+      if (!btn) return;
+      var lang = btn.getAttribute('data-lang');
+      if (!T.hasOwnProperty(lang) || lang === current) return;
+      current = lang;
+      remember(lang);
+      try { apply(lang); } catch (e) {}
+    });
+  }
+})();
+  </script>
+</body>
+</html>
