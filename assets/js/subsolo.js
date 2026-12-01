@@ -9,7 +9,7 @@
   try { sg = skyCv.getContext('2d'); fg = fx.getContext('2d'); } catch (e) { flat(); return; }
   if (!sg || !fg) { flat(); return; }
 
-  var TAU = Math.PI * 2, SQ3 = Math.sqrt(3), STEP = 3.5, DC = 12, HC = 48, TILE = 512;
+  var TAU = Math.PI * 2, SQ3 = Math.sqrt(3), STEP = 3.5, DC = 12, HC = 48, TILE = 512, KT = STEP / 44, KS = STEP / 38, SC = Math.cos(0.5), SS = Math.sin(0.5), LURE = 150;
   var BIO = '92,255,200', BODY = 'rgba(30,91,71,0.92)', CORE = '#85FFD6';
   var still = html.classList.contains('still');
 
@@ -59,9 +59,9 @@
   var dpr = 1, fdpr = 1, fw = 0, fh = 0, ftop = -1, docH = 0, tdpr = 1, W = 0, H = 0, soilTop = 0, vw = 0, vh = 0, limitY = 0, mobile = false;
   var root = { x: 0, y: 0 }, cap = { x: 0, y: 0, w: 0 }, badge = null;
   var tiles = [], B = [], live = [], heads = [], pulses = [], flashes = [], spores = [];
-  var dens = null, dCols = 0, dRows = 0, hexR = 30, hexes = {}, hash = {};
-  var deep = { x: 0, y: 0 }, pts = 0, maxPts = 0, maxTips = 50, seekCd = 0, descCd = 0, pulseCd = 0, sporeCd = 0;
-  var ptr = { cx: 0, cy: 0, on: false, until: 0, bx: -1e9, by: -1e9 };
+  var dens = null, own = null, dCols = 0, dRows = 0, hexR = 30, hexes = {}, hash = {};
+  var tried = {}, nCol = 4, pts = 0, maxPts = 0, maxTips = 50, seekCd = 0, descCd = 0, pulseCd = 0, sporeCd = 0;
+  var ptr = { cx: 0, cy: 0, sy: 0, touch: false, on: false, until: 0, bx: -1e9, by: -1e9 };
   var sw = 0, sh = 0, sdpr = 1, skyTop = 0, twk = [], treeTop = 0, skyOn = true;
   var raf = 0, last = 0, now = 0, running = false, broken = false;
 
@@ -223,29 +223,48 @@
     return cy * dCols + cx;
   }
 
-  function hashAdd(x, y) {
+  function hashAdd(x, y, id, h) {
     var k = ((y / HC) | 0) * 4096 + ((x / HC) | 0), a = hash[k];
     if (!a) hash[k] = a = [];
-    a.push(x, y);
+    a.push(x, y, id, h);
   }
 
-  function nearest(x, y, maxR) {
-    var cx = (x / HC) | 0, cy = (y / HC) | 0, rr = Math.ceil(maxR / HC), bd = maxR * maxR, bx = 0, by = 0, found = false;
+  function fwd(px, py, h, x, y) { return Math.abs(adiff(Math.atan2(y - py, x - px), h)) < 1.2; }
+  function low(px, py, h, x, y) { return Math.sin(h) > -0.1 && Math.abs(adiff(Math.atan2(y - py, x - px), h)) < 1.7; }
+
+  function nearest(x, y, maxR, ok) {
+    var cx = (x / HC) | 0, cy = (y / HC) | 0, rr = Math.ceil(maxR / HC), bd = maxR * maxR, ba = null, bi = 0, found = false;
     for (var ring = 0; ring <= rr; ring++) {
       for (var gy = cy - ring; gy <= cy + ring; gy++) {
         for (var gx = cx - ring; gx <= cx + ring; gx++) {
           if (gx < 0 || gy < 0 || Math.max(Math.abs(gx - cx), Math.abs(gy - cy)) !== ring) continue;
           var a = hash[gy * 4096 + gx];
           if (!a) continue;
-          for (var i = 0; i < a.length; i += 2) {
+          for (var i = 0; i < a.length; i += 4) {
             var dx = a[i] - x, dy = a[i + 1] - y, d = dx * dx + dy * dy;
-            if (d < bd) { bd = d; bx = a[i]; by = a[i + 1]; found = true; }
+            if (d < bd && (!ok || ok(a[i], a[i + 1], a[i + 3], x, y))) { bd = d; ba = a; bi = i; found = true; }
           }
         }
       }
       if (found && ring * HC >= Math.sqrt(bd)) break;
     }
-    return found ? { x: bx, y: by } : null;
+    return found ? { x: ba[bi], y: ba[bi + 1], id: ba[bi + 2], a: ba[bi + 3] } : null;
+  }
+
+  function claim(x, y) {
+    var r0 = Math.max(0, ((y - 22) / HC) | 0), r1 = ((y + 22) / HC) | 0, c0 = Math.max(0, ((x - 22) / HC) | 0), c1 = ((x + 22) / HC) | 0;
+    for (var gy = r0; gy <= r1; gy++) {
+      for (var gx = c0; gx <= c1; gx++) {
+        var a = hash[gy * 4096 + gx];
+        if (!a) continue;
+        var j = 0;
+        for (var i = 0; i < a.length; i += 4) {
+          var dx = a[i] - x, dy = a[i + 1] - y;
+          if (dx * dx + dy * dy >= 484) { a[j++] = a[i]; a[j++] = a[i + 1]; a[j++] = a[i + 2]; a[j++] = a[i + 3]; }
+        }
+        a.length = j;
+      }
+    }
   }
 
   function stroke(g, p, i0, i1, w) {
@@ -274,8 +293,8 @@
   function wAt(b, i) { return b.w * Math.max(0.34, 1 - (i * STEP) / (b.len * 1.5)); }
   function gap(gen) { return (34 + R() * 72) * (1 + gen * 0.3); }
 
-  function addB(x, y, a, w, gen, life, sp, kind, par) {
-    var b = { p: [x, y], n: 1, c: 0, x: x, y: y, a: a, av: 0, w: w, gen: gen, life: life, len: life, sp: sp, kind: kind, d: 0, nb: gap(gen), acc: 0, kids: [], cell: cellOf(x, y), y0: y, y1: y, on: true, free: false, chase: false, tx: 0, ty: 0 };
+  function addB(x, y, a, w, gen, life, sp, par, bias) {
+    var b = { id: B.length, pid: par ? par.id : -1, p: [x, y], n: 1, c: 0, x: x, y: y, a: a, bias: bias, w: w, gen: gen, life: life, len: life, sp: sp, d: 0, nb: gap(gen), acc: 0, kids: [], cell: cellOf(x, y), y0: y, y1: y, on: true, chase: false, lead: false, lure: false, tx: 0, ty: 0, tn: 0, f1: 1 / (70 + R() * 60), f2: 1 / (26 + R() * 18), p1: R() * TAU, p2: R() * TAU };
     if (par) par.kids.push(par.n - 1, b);
     B.push(b);
     live.push(b);
@@ -293,18 +312,17 @@
     }
     var w = wAt(b, (i0 + i1) / 2), m = w * 2.5 + 5;
     paint(y0 - m, y1 + m, function (g) { stroke(g, p, i0, i1, w); });
-    for (var j = i0 + 1; j <= i1; j += 2) hashAdd(p[j * 2], p[j * 2 + 1]);
-    if (y1 > deep.y) {
-      for (var k = i0; k <= i1; k++) if (p[k * 2 + 1] === y1) { deep.x = p[k * 2]; deep.y = y1; break; }
+    for (var j = i0 + 1; j <= i1; j++) {
+      if ((j - i0) & 1) hashAdd(p[j * 2], p[j * 2 + 1], b.id, Math.atan2(p[j * 2 + 1] - p[j * 2 - 1], p[j * 2] - p[j * 2 - 2]));
     }
     b.c = i1;
   }
 
-  function kill(b) {
+  function kill(b, soft) {
     if (!b.on) return false;
     b.on = false;
     commit(b);
-    if (b.n < 3) return false;
+    if (soft || b.n < 3) return false;
     var x = b.x, y = b.y, r = 2.5 + b.w * 1.6;
     paint(y - r, y + r, function (g) {
       g.globalCompositeOperation = 'lighter';
@@ -341,42 +359,103 @@
     if (!still && flashes.length < 48) flashes.push({ x: hx, y: hy, t: 0 });
   }
 
-  function spawnKid(b, gen, life, sp, kind) {
-    var side = R() < 0.5 ? -1 : 1;
-    var k = addB(b.x, b.y, b.a + side * (0.45 + R() * 0.7), wAt(b, b.n - 1) * (0.62 + R() * 0.1), gen, life, sp, kind, b);
-    k.av = side * 0.02;
-    return k;
+  function flow(x, y, a) {
+    var dx = x - root.x, dy = Math.max(0, y - root.y), r = Math.sqrt(dx * dx + dy * dy);
+    if (r < 12) return a;
+    var g = clamp(r / 1200, 0.12, 0.6);
+    return Math.atan2(dy / r * (1 - g) + g, dx / r * (1 - g));
   }
 
-  function step(b, ax, ay, ar, ak) {
-    b.av = b.av * 0.86 + (R() - 0.5) * (b.kind === 2 ? 0.2 : 0.085);
-    b.a += b.av;
-    if (b.kind === 1) {
-      b.a += adiff(Math.atan2(b.ty - b.y, b.tx - b.x), b.a) * 0.2;
-    } else {
-      b.a += adiff(Math.PI / 2, b.a) * (b.gen === 0 ? 0.008 : 0.003);
-      if (ar > 0 && !b.free) {
-        var dx = ax - b.x, dy = ay - b.y, dd = dx * dx + dy * dy;
-        if (dd < ar * ar) {
-          var dn = Math.sqrt(dd);
-          if (dn < 20) b.free = true;
-          else b.a += adiff(Math.atan2(dy, dx), b.a) * ak * (1 - dn / ar);
-        }
+  function occ(x, y) {
+    return x < 0 || x >= W || y < 0 || y >= H ? 0 : dens[((y / DC) | 0) * dCols + ((x / DC) | 0)] ? 1 : 0;
+  }
+
+  function taken(x, y, id) {
+    if (x < 0 || x >= W || y < 0 || y >= H) return false;
+    var c = ((y / DC) | 0) * dCols + ((x / DC) | 0);
+    return dens[c] > 0 && own[c] !== id;
+  }
+
+  function zone(x, y) { return badge && y > badge.y0 - 220 && y < badge.y1 && x > badge.x0 - 60 && x < badge.x1 + 60; }
+
+  function wob(b) { return (Math.sin(b.d * b.f1 + b.p1) * 0.24 + Math.sin(b.d * b.f2 + b.p2) * 0.12) * Math.min(1, b.d / 140); }
+
+  function loose(b, life) {
+    b.chase = false;
+    b.sp = 72;
+    b.bias = adiff(b.a, flow(b.x, b.y, b.a)) * 0.4;
+    b.life = Math.min(b.life, life);
+  }
+
+  function fork(b, gen, life, sp) {
+    var side = R() < 0.5 ? -1 : 1, ang = 0.45 + R() * 0.25;
+    for (var i = 0; i < 2; i++, side = -side) {
+      var ka = b.a + side * ang * 0.8, kc = Math.cos(ka), ks = Math.sin(ka), kx = b.x + kc * 54, ky = b.y + ks * 54;
+      if (kx < 2 || kx > W - 2 || ky < 1 || zone(kx, ky) || taken(b.x + kc * 14, b.y + ks * 14, b.id) || taken(b.x + kc * 27, b.y + ks * 27, b.id) || taken(kx, ky, b.id)) continue;
+      addB(b.x, b.y, b.a + side * ang * 0.6, wAt(b, b.n - 1) * (0.62 + R() * 0.1), gen, life, sp, b, b.bias + side * ang * 0.8);
+      b.bias -= side * ang * 0.25;
+      return true;
+    }
+    return false;
+  }
+
+  function arrive(b) {
+    ptr.bx = b.tx;
+    ptr.by = b.ty;
+    if (!still) flashes.push({ x: b.x, y: b.y, t: 0, ring: true });
+    if (Math.sin(b.a) < 0) return kill(b);
+    loose(b, 170 + R() * 200);
+    if (pts < maxPts) fork(b, 1, 160 + R() * 200, 72);
+  }
+
+  function step(b, ax, ay, ar) {
+    var x = b.x, y = b.y, a = b.a, t = 0, k = KT, gain = 0.16;
+    if (b.chase) {
+      var ex = b.tx - x, ey = b.ty - y, ed = Math.sqrt(ex * ex + ey * ey);
+      t = Math.atan2(ey, ex);
+      if (Math.abs(adiff(t, a)) > 1.7 || Math.abs(b.tn) > 1.6 || b.d > 900) {
+        if (ed < 40) arrive(b); else kill(b);
+        if (!b.on) return false;
       }
-      if (badge && b.y > badge.y0 - 460 && b.y < badge.y0) {
-        var gx = b.x < badge.cx ? badge.x0 - 18 : badge.x1 + 18, u = 1 - (badge.y0 - b.y) / 460;
-        b.a += adiff(Math.atan2(badge.cy - b.y, gx - b.x), b.a) * (0.03 + 0.14 * u * u);
+      else { t += adiff(flow(x, y, a), t) * 0.35 * clamp((ed - 30) / 150, 0, 1) + wob(b) * 0.8 * Math.min(1, ed / 120); k = KS; gain = 0.25; }
+    }
+    if (!b.chase) {
+      t = flow(x, y, a) + b.bias + wob(b);
+      b.bias *= 0.994;
+      if (b.lure && ar > 0) {
+        var dx = ax - x, dy = ay - y, dn = Math.sqrt(dx * dx + dy * dy), la = Math.atan2(dy, dx);
+        if (dn < LURE && Math.abs(adiff(la, a)) < 1.05) t += clamp(adiff(la, t), -0.4, 0.4) * (1 - dn / LURE);
+      }
+      var zn = zone(x, y);
+      if (zn && y < badge.y0) {
+        var u = 1 - (badge.y0 - y) / 220;
+        t += adiff(Math.atan2(120, (x < badge.cx ? Math.min(x, badge.x0 - 30) : Math.max(x, badge.x1 + 30)) - x), t) * u * u * (3 - 2 * u);
+      }
+      var ca = Math.cos(a), sa = Math.sin(a), lc = ca * SC + sa * SS, ls = sa * SC - ca * SS, rc = ca * SC - sa * SS, rs = sa * SC + ca * SS;
+      t += (occ(x + lc * 20, y + ls * 20) + occ(x + lc * 40, y + ls * 40) * 0.6 - occ(x + rc * 20, y + rs * 20) - occ(x + rc * 40, y + rs * 40) * 0.6) * 0.7;
+      if (zn && y >= badge.y0 && (x < badge.x0 ? Math.cos(t) > 0 : x > badge.x1 && Math.cos(t) < 0)) t = Math.PI / 2;
+      if (y < 24) {
+        var m = 0.2 + (24 - y) * 0.0125;
+        if (Math.sin(t) < Math.sin(m)) t = Math.cos(t) < 0 ? Math.PI - m : m;
       }
     }
-    if (b.x < 24) b.a += adiff(0, b.a) * 0.06;
-    else if (b.x > W - 24) b.a += adiff(Math.PI, b.a) * 0.06;
-    if (b.y < 8) b.a += adiff(Math.PI / 2, b.a) * 0.12;
-    var nx = b.x + Math.cos(b.a) * STEP, ny = b.y + Math.sin(b.a) * STEP;
-    if (nx < 2 || nx > W - 2 || ny < 1 || ny > limitY) return kill(b);
+    var da = clamp(adiff(t, a) * gain, -k, k);
+    b.a = a + da;
+    if (b.chase) b.tn += da;
+    var nx = x + Math.cos(b.a) * STEP, ny = y + Math.sin(b.a) * STEP;
+    if (nx < 2 || nx > W - 2 || ny < 1) return kill(b, true);
+    if (ny > limitY) return kill(b);
     if (badge && nx > badge.x0 && nx < badge.x1 && ny > badge.y0 && ny < badge.y1) return kill(b);
     var c = cellOf(nx, ny);
     if (c !== b.cell) {
-      if (b.d > 14 && dens[c] >= (b.kind === 0 ? 2 : 6)) return kill(b);
+      if (dens[c] && (nx - root.x) * (nx - root.x) + (ny - root.y) * (ny - root.y) > 4900) {
+        var o = B[own[c]], h = o.pid === b.id ? o : o.id === b.pid ? b : null;
+        if (o !== b && (!h || (nx - h.p[0]) * (nx - h.p[0]) + (ny - h.p[1]) * (ny - h.p[1]) > 1600)) {
+          if (b.chase) { ptr.bx = b.tx; ptr.by = b.ty; }
+          return kill(b);
+        }
+      }
+      if (!dens[c]) own[c] = b.id;
       if (dens[c] < 255) dens[c]++;
       b.cell = c;
     }
@@ -393,41 +472,24 @@
     if (b.d >= b.nb) {
       b.nb = b.d + gap(b.gen);
       if (pts > maxPts) b.nb = 1e9;
-      else if (b.kind === 0 && b.gen < 4 && live.length < maxTips) spawnKid(b, b.gen + 1, Math.min(b.life * 0.9, (170 + R() * 260) * (1 - b.gen * 0.15)), b.sp * 0.88, 0);
-      else if (b.kind === 1 && live.length < maxTips + 8) spawnKid(b, 1, 150 + R() * 220, 70, 0);
+      else if (b.chase) { if (live.length < maxTips + 8) fork(b, 1, 150 + R() * 220, 70); }
+      else if (b.gen < 4 && live.length < maxTips) {
+        var kl = Math.min(b.life * 0.9, (170 + R() * 260) * (1 - b.gen * 0.15));
+        if (kl > 70) fork(b, b.gen + 1, kl, b.lead ? 72 : b.sp * 0.88);
+      }
     }
     if (b.n - 1 - b.c >= 8) commit(b);
     if (b.life <= 0) return kill(b);
-    if (b.kind === 1) {
-      var ex = b.tx - b.x, ey = b.ty - b.y;
-      if (ex * ex + ey * ey < 144) {
-        if (b.chase) burst(b);
-        else if (pts < maxPts) for (var j = 0; j < 2; j++) spawnKid(b, 1, 160 + R() * 220, 72, 0);
-        return kill(b);
-      }
-    }
+    if (b.chase && (b.tx - nx) * (b.tx - nx) + (b.ty - ny) * (b.ty - ny) < 324) arrive(b);
     return true;
-  }
-
-  function burst(b) {
-    var k = 4 + Math.floor(R() * 3);
-    for (var i = 0; i < k; i++) {
-      var t = addB(b.x, b.y, b.a + (i / k) * TAU + (R() - 0.5) * 0.5, Math.max(0.7, b.w * 0.6), 3, 16 + R() * 30, 44, 2, b);
-      t.av = (R() - 0.5) * 0.1;
-    }
-    ptr.bx = b.tx;
-    ptr.by = b.ty;
-    if (!still) flashes.push({ x: b.tx, y: b.ty, t: 0, ring: true });
   }
 
   function seed() {
     var n = mobile ? 6 : 9, wk = mobile ? 0.78 : 1;
     for (var i = 0; i < n; i++) {
       var u = i / (n - 1), a = Math.PI * (0.12 + 0.76 * u) + (R() - 0.5) * 0.16, down = Math.sin(a);
-      addB(root.x, root.y, a, (2.2 + R() * 0.6) * wk, 0, down > 0.55 ? H * (0.42 + R() * 0.32) : W * (0.25 + R() * 0.2) + 160, 76 + R() * 22, 0, null);
+      addB(root.x, root.y, a, (2.2 + R() * 0.6) * wk, 0, down > 0.55 ? H * (0.42 + R() * 0.32) : W * (0.25 + R() * 0.2) + 160, 76 + R() * 22, null, 0);
     }
-    addB(root.x - 5, root.y + 3, Math.PI * 0.975, 1.5 * wk, 1, W * 0.45, 68, 0, null);
-    addB(root.x + 5, root.y + 3, Math.PI * 0.025, 1.5 * wk, 1, W * 0.45, 68, 0, null);
   }
 
   function resetSim() {
@@ -437,8 +499,9 @@
     dCols = Math.ceil(W / DC) + 1;
     dRows = Math.ceil(H / DC) + 1;
     dens = new Uint8Array(dCols * dRows);
-    deep.x = root.x;
-    deep.y = root.y;
+    own = new Int32Array(dCols * dRows);
+    nCol = mobile ? 4 : 8;
+    tried = {};
     hexR = mobile ? 26 : 32;
     maxTips = mobile ? 40 : 60;
     pts = 0;
@@ -453,64 +516,88 @@
     live.length = j;
   }
 
-  function descend(targetY) {
-    var o = nearest(deep.x, deep.y, 200) || deep;
-    var s = addB(o.x, o.y, Math.PI / 2 + (R() - 0.5) * 0.8, (1.5 + R() * 0.5) * (mobile ? 0.78 : 1), 1, 1400, 170, 1, null);
-    s.tx = W * (0.1 + R() * 0.8);
-    s.ty = Math.min(limitY - 20, targetY);
+  function descend(yMax) {
+    var bw = W / nCol, rows = Math.floor(yMax / 160), lim = Math.ceil(bw / DC) * 13 * 0.12, cand = [];
+    for (var r = 0; r < rows; r++) {
+      for (var k = 0; k < nCol; k++) {
+        var key = r * 64 + k, cx = (k + 0.5) * bw, cy = r * 160 + 80;
+        if ((tried[key] || 0) >= 2 || (badge && cx > badge.x0 - 40 && cx < badge.x1 + 40 && cy > badge.y0 - 40 && cy < badge.y1 + 40)) continue;
+        var n = 0, c0 = (k * bw / DC) | 0, c1 = Math.min(dCols, ((k + 1) * bw / DC) | 0), q0 = (r * 160 / DC) | 0, q1 = Math.min(dRows, ((r + 1) * 160 / DC) | 0);
+        for (var yy = q0; yy < q1; yy++) for (var xx = c0; xx < c1; xx++) if (dens[yy * dCols + xx]) n++;
+        if (n < lim) cand.push({ n: n + R() * 0.9, key: key, x: cx, y: cy });
+      }
+    }
+    cand.sort(function (u, v) { return u.n - v.n; });
+    for (var i = 0; i < cand.length; i++) {
+      var c = cand[i], q = nearest(c.x, c.y - 60, 520, low);
+      tried[c.key] = (tried[c.key] || 0) + 1;
+      if (!q) continue;
+      claim(q.x, q.y);
+      var to = Math.PI / 2 + clamp(adiff(Math.atan2(c.y - q.y, c.x - q.x), Math.PI / 2), -0.9, 0.9), a = q.a + clamp(adiff(to, q.a), -0.7, 0.7);
+      var s = addB(q.x, q.y, a, (1.5 + R() * 0.5) * (mobile ? 0.78 : 1), 1, 1400, 150, null, adiff(to, flow(q.x, q.y, a)));
+      s.lead = true;
+      s.pid = q.id;
+      return true;
+    }
+    return false;
   }
+
+  function ptrY(sy) { return ptr.cy + (ptr.touch ? ptr.sy : sy) - soilTop; }
 
   function update(dt, sy) {
     var viewTop = sy - soilTop, viewBot = viewTop + vh, i, b, t0 = perf.now(), tb = mobile ? 4 : 6;
-    var ax = 0, ay = 0, ar = 0, ak = 0;
+    var ax = 0, ay = 0, ar = 0;
     if (ptr.on && now < ptr.until) {
       ax = ptr.cx;
-      ay = ptr.cy + viewTop;
-      if (ay > 12 && ay < limitY && !(badge && ax > badge.x0 && ax < badge.x1 && ay > badge.y0 && ay < badge.y1)) { ar = 240; ak = 0.07; }
+      ay = ptrY(sy);
+      if (ay > 12 && ay < limitY && !(badge && ax > badge.x0 && ax < badge.x1 && ay > badge.y0 && ay < badge.y1)) ar = 1;
     }
     seekCd -= dt;
     descCd -= dt;
-    if (ar > 0 && seekCd <= 0 && pts < maxPts && Math.abs(ax - ptr.bx) + Math.abs(ay - ptr.by) > 48) {
-      var chasing = 0, close = false;
-      for (i = 0; i < live.length; i++) {
-        b = live[i];
-        if (!b.on) continue;
-        if (b.chase) chasing++;
-        var dx = b.x - ax, dy = b.y - ay;
-        if (dx * dx + dy * dy < 8100) close = true;
-      }
-      if (!chasing && !close) {
-        var o = nearest(ax, ay, 520);
-        if (o) {
-          var s = addB(o.x, o.y, Math.atan2(ay - o.y, ax - o.x), mobile ? 1.25 : 1.6, 1, 1600, 210, 1, null);
-          s.chase = true;
-          s.tx = ax;
-          s.ty = ay;
-          seekCd = 0.3;
+    var chasing = false, desc = 0, l1 = null, l2 = null, d1 = LURE * LURE, d2 = d1;
+    for (i = 0; i < live.length; i++) {
+      b = live[i];
+      b.lure = false;
+      if (!b.on) continue;
+      if (b.chase) chasing = true;
+      if (b.lead) desc++;
+      if (ar && !b.chase) {
+        var dx = ax - b.x, dy = ay - b.y, dd = dx * dx + dy * dy;
+        if (dd < d2 && Math.abs(adiff(Math.atan2(dy, dx), b.a)) < 1.05) {
+          if (dd < d1) { l2 = l1; d2 = d1; l1 = b; d1 = dd; } else { l2 = b; d2 = dd; }
         }
       }
     }
-    if (descCd <= 0 && pts < maxPts && deep.y < limitY - 70 && deep.y < viewBot - 60) {
-      var front = false, desc = 0;
-      for (i = 0; i < live.length; i++) {
-        b = live[i];
-        if (!b.on) continue;
-        if (b.kind === 1 && !b.chase) desc++;
-        if (b.y > viewBot - 240 && Math.sin(b.a) > 0.1) front = true;
+    if (l1) l1.lure = true;
+    if (l2) l2.lure = true;
+    if (ar && !chasing && seekCd <= 0 && pts < maxPts && Math.abs(ax - ptr.bx) + Math.abs(ay - ptr.by) > 56) {
+      var q = nearest(ax, ay, 24, null) ? null : nearest(ax, ay, 220, fwd);
+      seekCd = 0.3;
+      if (!q) {
+        ptr.bx = ax;
+        ptr.by = ay;
+        if (!still) flashes.push({ x: ax, y: ay, t: 0, ring: true });
+      } else {
+        claim(q.x, q.y);
+        var s = addB(q.x, q.y, q.a + clamp(adiff(Math.atan2(ay - q.y, ax - q.x), q.a), -0.6, 0.6), mobile ? 1.25 : 1.6, 1, 1600, 210, null, 0);
+        s.pid = q.id;
+        s.chase = true;
+        s.tx = ax;
+        s.ty = ay;
       }
-      if (!front && desc < 3) { descend(viewBot + 180); descCd = 0.35; }
     }
+    if (descCd <= 0 && pts < maxPts && desc < 3) descCd = descend(Math.min(limitY - 70, viewBot - 60)) ? 0.35 : 0.25;
     for (i = 0; i < live.length; i++) {
       b = live[i];
       if (!b.on) continue;
       if (b.chase) {
-        if (ar > 0) { b.tx = ax; b.ty = ay; } else { b.chase = false; b.kind = 0; b.free = true; b.life = Math.min(b.life, 80); }
+        if (ar) { b.tx = ax; b.ty = ay; } else kill(b);
       }
       var u = (b.y - viewTop) / vh, hidden = b.y < viewTop - 30;
       if (hidden && perf.now() - t0 > tb) continue;
       b.acc += b.sp * (hidden ? 40 : u < 0.6 ? 1 + (0.6 - u) * 10 : 1) * dt;
       var guard = 0, lim = hidden ? 160 : 60;
-      while (b.acc >= STEP && b.on && guard++ < lim) { b.acc -= STEP; step(b, ax, ay, ar, ak); }
+      while (b.acc >= STEP && b.on && guard++ < lim) { b.acc -= STEP; step(b, ax, ay, ar); }
       if (b.acc > STEP * 4) b.acc = STEP * 4;
     }
     compact();
@@ -583,7 +670,7 @@
       r = sp.r * 2;
       fg.drawImage(HOT, sp.x - r, y - r, r * 2, r * 2);
     }
-    var oy = soilTop - ftop, viewTop = -oy, viewBot = viewTop + fh, pv = sy - soilTop;
+    var oy = soilTop - ftop, viewTop = -oy, viewBot = viewTop + fh;
     if (viewBot > -40 && viewTop < H) {
       fg.save();
       fg.translate(0, oy);
@@ -592,10 +679,10 @@
         r = 46;
         fg.drawImage(SOFT, root.x - r, root.y - r, r * 2, r * 2);
       }
-      if (ptr.on && now < ptr.until && ptr.cy + pv > 0) {
+      if (ptr.on && now < ptr.until && ptrY(sy) > 0) {
         fg.globalAlpha = 0.07;
         r = 90;
-        fg.drawImage(SOFT, ptr.cx - r, ptr.cy + pv - r, r * 2, r * 2);
+        fg.drawImage(SOFT, ptr.cx - r, ptrY(sy) - r, r * 2, r * 2);
       }
       for (i = 0; i < flashes.length; i++) {
         var f = flashes[i];
@@ -762,12 +849,11 @@
     while (guard < 600000) {
       for (var i = 0; i < live.length; i++) {
         var b = live[i];
-        if (b.on) { step(b, 0, 0, 0, 0); guard++; }
+        if (b.on) { step(b, 0, 0, 0); guard++; }
       }
       compact();
       if (!live.length) {
-        if (deep.y < limitY - 90 && reseed++ < 40) descend(deep.y + 420);
-        else break;
+        if (!(reseed++ < 60 && pts < maxPts && descend(limitY - 90))) break;
       }
     }
     for (var k = 0; k < live.length; k++) kill(live[k]);
@@ -877,8 +963,10 @@
   function point(e, keep) {
     ptr.cx = e.clientX;
     ptr.cy = e.clientY;
+    ptr.sy = scrollY();
+    ptr.touch = e.pointerType !== 'mouse';
     ptr.on = true;
-    ptr.until = e.pointerType === 'mouse' ? Infinity : now + keep;
+    ptr.until = ptr.touch ? now + keep : Infinity;
   }
   win.addEventListener('pointermove', function (e) { if (!still) point(e, 1.6); }, { passive: true });
   win.addEventListener('pointerdown', function (e) { if (!still) point(e, 2.6); }, { passive: true });
