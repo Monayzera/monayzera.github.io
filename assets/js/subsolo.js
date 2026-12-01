@@ -56,7 +56,7 @@
   var HOT = sprite(true, BIO), SOFT = sprite(false, BIO), STAR = sprite(true, '232,238,255');
 
   var R = rng(0x2f6b1d3);
-  var dpr = 1, fdpr = 1, fw = 0, fh = 0, tdpr = 1, W = 0, H = 0, soilTop = 0, vw = 0, vh = 0, limitY = 0, mobile = false;
+  var dpr = 1, fdpr = 1, fw = 0, fh = 0, ftop = -1, docH = 0, tdpr = 1, W = 0, H = 0, soilTop = 0, vw = 0, vh = 0, limitY = 0, mobile = false;
   var root = { x: 0, y: 0 }, cap = { x: 0, y: 0, w: 0 }, badge = null;
   var tiles = [], B = [], live = [], heads = [], pulses = [], flashes = [], spores = [];
   var dens = null, dCols = 0, dRows = 0, hexR = 30, hexes = {}, hash = {};
@@ -68,15 +68,20 @@
   function scrollY() { return win.scrollY || win.pageYOffset || 0; }
   var perf = win.performance && win.performance.now ? win.performance : Date;
 
-  function measure() {
+  function view() {
     dpr = Math.min(win.devicePixelRatio || 1, 2);
     vw = html.clientWidth || win.innerWidth;
     vh = win.innerHeight || html.clientHeight;
+  }
+
+  function measure() {
+    view();
     mobile = vw < 700;
     var sy = scrollY(), sr = soil.getBoundingClientRect(), m = mark.getBoundingClientRect();
     soilTop = sr.top + sy;
     W = Math.max(1, Math.round(sr.width));
     H = Math.max(1, Math.round(sr.height));
+    docH = Math.max(1, Math.floor(soilTop + sr.height));
     root.x = m.left + m.width * 0.5563;
     root.y = Math.max(2, m.top + sy + m.height * 0.9533 - soilTop);
     cap.x = m.left + m.width * 0.5;
@@ -96,13 +101,26 @@
   }
 
   function sizeFx() {
-    fdpr = dpr;
-    var r = fx.getBoundingClientRect();
-    fw = r.width || vw;
-    fh = r.height || vh;
-    var w = Math.round(fw * fdpr), h = Math.round(fh * fdpr);
-    if (fx.width !== w) fx.width = w;
-    if (fx.height !== h) fx.height = h;
+    var h = Math.min(docH, Math.ceil(vh * 2), Math.max(Math.ceil(vh * 1.25), Math.floor(16e6 / (vw * dpr * dpr))));
+    if (vw !== fw || dpr !== fdpr || fh > docH || (h > fh && vh > fh * 0.6)) {
+      fdpr = dpr;
+      fw = vw;
+      fh = h;
+      fx.style.height = fh + 'px';
+      fx.width = Math.max(1, Math.round(fw * fdpr));
+      fx.height = Math.max(1, Math.round(fh * fdpr));
+      ftop = -1;
+    }
+    place(scrollY());
+  }
+
+  function place(sy) {
+    var m = (fh - vh) / 4;
+    if (ftop >= 0 && ftop + fh <= docH && sy - ftop >= m && ftop + fh - sy - vh >= m) return;
+    var top = clamp(Math.round(sy - (fh - vh) / 2), 0, Math.max(0, docH - fh));
+    if (top === ftop) return;
+    ftop = top;
+    fx.style.transform = 'translateY(' + top + 'px)';
   }
 
   function buildTiles() {
@@ -491,8 +509,8 @@
       var u = (b.y - viewTop) / vh, hidden = b.y < viewTop - 30;
       if (hidden && perf.now() - t0 > tb) continue;
       b.acc += b.sp * (hidden ? 40 : u < 0.6 ? 1 + (0.6 - u) * 10 : 1) * dt;
-      var guard = 0, cap = hidden ? 160 : 60;
-      while (b.acc >= STEP && b.on && guard++ < cap) { b.acc -= STEP; step(b, ax, ay, ar, ak); }
+      var guard = 0, lim = hidden ? 160 : 60;
+      while (b.acc >= STEP && b.on && guard++ < lim) { b.acc -= STEP; step(b, ax, ay, ar, ak); }
       if (b.acc > STEP * 4) b.acc = STEP * 4;
     }
     compact();
@@ -541,6 +559,7 @@
   }
 
   function draw(sy) {
+    place(sy);
     fg.setTransform(1, 0, 0, 1, 0, 0);
     fg.clearRect(0, 0, fx.width, fx.height);
     fg.setTransform(fdpr, 0, 0, fdpr, 0, 0);
@@ -548,7 +567,7 @@
     var i, a, r;
     if (skyOn) {
       for (i = 0; i < twk.length; i += 4) {
-        var ty = twk[i + 1] + skyTop - sy;
+        var ty = twk[i + 1] + skyTop - ftop;
         if (ty < -10 || ty > fh + 10) continue;
         var ts = twk[i + 2];
         fg.globalAlpha = (0.5 + 0.5 * Math.sin(now * (0.8 + ts * 2) + twk[i + 3])) * 0.8;
@@ -557,14 +576,14 @@
       }
     }
     for (i = 0; i < spores.length; i++) {
-      var sp = spores[i], y = sp.y - sy;
+      var sp = spores[i], y = sp.y - ftop;
       if (y < -10 || y > fh + 10) continue;
       a = Math.min(1, sp.t * 1.5) * Math.min(1, (sp.life - sp.t) / 2.5) * 0.7;
       fg.globalAlpha = a;
       r = sp.r * 2;
       fg.drawImage(HOT, sp.x - r, y - r, r * 2, r * 2);
     }
-    var oy = soilTop - sy, viewTop = -oy, viewBot = viewTop + fh;
+    var oy = soilTop - ftop, viewTop = -oy, viewBot = viewTop + fh, pv = sy - soilTop;
     if (viewBot > -40 && viewTop < H) {
       fg.save();
       fg.translate(0, oy);
@@ -573,10 +592,10 @@
         r = 46;
         fg.drawImage(SOFT, root.x - r, root.y - r, r * 2, r * 2);
       }
-      if (ptr.on && now < ptr.until && ptr.cy + viewTop > 0) {
+      if (ptr.on && now < ptr.until && ptr.cy + pv > 0) {
         fg.globalAlpha = 0.07;
         r = 90;
-        fg.drawImage(SOFT, ptr.cx - r, ptr.cy + viewTop - r, r * 2, r * 2);
+        fg.drawImage(SOFT, ptr.cx - r, ptr.cy + pv - r, r * 2, r * 2);
       }
       for (i = 0; i < flashes.length; i++) {
         var f = flashes[i];
@@ -828,6 +847,20 @@
   }, { passive: true });
   win.addEventListener('load', refit);
   if (doc.fonts && doc.fonts.ready && doc.fonts.ready.then) doc.fonts.ready.then(refit, function () {});
+
+  if ('ResizeObserver' in win) {
+    try {
+      new win.ResizeObserver(function () {
+        if (broken) return;
+        try {
+          view();
+          docH = Math.max(1, Math.floor(soil.getBoundingClientRect().bottom + scrollY()));
+          sizeFx();
+          if (running) draw(scrollY());
+        } catch (e) {}
+      }).observe(soil);
+    } catch (e) {}
+  }
 
   doc.addEventListener('visibilitychange', function () {
     if (doc.hidden) stop(); else start();
